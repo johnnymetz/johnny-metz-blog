@@ -8,6 +8,8 @@ tags:
   - Python
   - Performance
 summary: "ClickHouse's docs call wait_for_async_insert=0 very risky. We use it for 5 million inserts a day. Here's why, and how to tell if it's right for you."
+cover:
+  image: 'covers/clickhouse-stop-waiting.png'
 ---
 
 Every few minutes, our browser extension tells our API it's still running. We use those heartbeats to understand how people use our product. They add up to about 5 million ClickHouse inserts a day, one row at a time.
