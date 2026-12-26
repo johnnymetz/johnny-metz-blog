@@ -10,19 +10,19 @@ tags:
 summary: "ClickHouse's docs call wait_for_async_insert=0 very risky. We use it for 5 million inserts a day. Here's why, and how to tell if it's right for you."
 ---
 
-Every few minutes, our browser extension tells our server it's still running. We count those heartbeats to see how many people are active each hour. It adds up to about 5 million ClickHouse inserts a day, one row at a time.
+Every few minutes, our browser extension tells our API it's still running. We use those heartbeats to understand how people use our product. They add up to about 5 million ClickHouse inserts a day, one row at a time.
 
 Those inserts use a setting the [ClickHouse docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) call "very risky": `wait_for_async_insert=0`. It can lose data, and for this workload it's the right choice. Here's how my team got there, and how to tell if it's right for you.
 
 ## Why ClickHouse
 
-We used to send heartbeats to an analytics tool, which got expensive, and kept only a daily summary in Postgres ([which taught us its own lesson]({{< relref "posts/postgresql-failing-insert.md" >}})). When we decided to store every heartbeat ourselves, ClickHouse was the better fit. Heartbeats are only ever added, never updated. One nightly query reads them, and ClickHouse deletes them after a week.
+We used to send heartbeats to an analytics tool, which got expensive. When we decided to store them ourselves, we chose ClickHouse over Postgres. Heartbeats arrive constantly and are never updated, which is exactly what ClickHouse is built for.
 
-The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: the server collects small inserts in memory and writes them together. By default, each insert waits until its batch is written, so that's how we launched.
+The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: ClickHouse collects small inserts in memory and writes them together. By default, each insert waits until its batch is written, so that's how we launched.
 
 ## The Problem: Every Insert Waited
 
-p95 latency on the heartbeat endpoint hit 1.1 seconds, and almost all of it was waiting on ClickHouse. No user noticed, because heartbeats run in the background. But every open request ties up a web server, so we were paying for servers to sit and wait.
+p95 latency on the heartbeat endpoint hit 1.1 seconds, and almost all of it was waiting on ClickHouse. No user noticed, because heartbeats run in the background. But every open request ties up one of our web workers, so we were paying for capacity that just sat and waited.
 
 Why so long? ClickHouse adjusts how long it collects rows based on your traffic. You might expect steady traffic to fill batches faster and shorten the wait. It does the opposite:
 
@@ -33,15 +33,9 @@ Why so long? ClickHouse adjusts how long it collects rows based on your traffic.
 | 10                 | 587 ms      |
 | 50                 | 541 ms      |
 
-{{< insert-wait-chart >}}
-
 _Local test on ClickHouse 26.12, using ClickHouse Cloud's 1-second maximum._
 
 When inserts keep arriving, ClickHouse holds the batch open longer to collect more of them. That's great for efficiency, but not for a request that's waiting on the result.
-
-## Fixing the ClickHouse Docs
-
-The ClickHouse docs said the opposite, so I read the source code, reproduced the behavior, and [opened a pull request](https://github.com/ClickHouse/ClickHouse/pull/129403). A ClickHouse engineer helped sharpen the wording, and [the docs now explain it correctly](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#adaptive-async-inserts).
 
 ## The Fix: Stop Waiting
 
@@ -58,13 +52,19 @@ client.insert(
 
 p95 latency dropped from 1.1 seconds to about 150 ms.
 
+## Fixing the ClickHouse Docs
+
+While debugging this, I noticed the ClickHouse docs had it backwards: they said frequent inserts shorten the wait. So I read the source code, reproduced the behavior, and [opened a pull request](https://github.com/ClickHouse/ClickHouse/pull/129403). A ClickHouse engineer helped sharpen the wording, and [the docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#adaptive-async-inserts) now say:
+
+> Steady, frequent inserts push [the timeout] toward the maximum, so [...] each insert waits longer
+
 ## What About the Risk?
 
 The docs recommend against this setting, and their reasons are good ones. Here's how each applies to us:
 
-- **You can lose data.** If a server crashes, the rows in its memory are gone. But we count distinct users per hour, and each one sends about 35 heartbeats an hour. We only need one.
-- **Your code won't see errors.** A write can fail after ClickHouse has already said OK. ClickHouse logs these failures, so we alert on them. The docs show [how to find them](https://clickhouse.com/docs/resources/support-center/knowledge-base/troubleshooting/troubleshoot-async-inserts).
-- **You can overload the server.** A script inserting in a loop speeds up when it stops waiting. Heartbeats don't, because each browser sends them on its own schedule.
+- **You can lose data.** If ClickHouse crashes, the rows in its memory are gone. But each browser sends heartbeats all day, so losing one here and there doesn't change the picture.
+- **Your code won't see errors.** A write can fail after ClickHouse has already said OK. ClickHouse counts these failures as `FailedAsyncInsertQuery` and logs the details in `system.asynchronous_insert_log`, so we alert on them. The docs show [how to find them](https://clickhouse.com/docs/resources/support-center/knowledge-base/troubleshooting/troubleshoot-async-inserts).
+- **You can overload ClickHouse.** A script inserting in a loop speeds up when it stops waiting. Heartbeats don't, because each browser sends them on its own schedule.
 
 Over six weeks of logs, ClickHouse recorded 183 million heartbeat inserts and no failed writes. A crash wouldn't show up there, so I can't promise we've never lost a row. We just know it wouldn't matter.
 
