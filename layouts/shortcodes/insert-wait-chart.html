@@ -1,0 +1,64 @@
+{{- /* Bar chart of median wait by insert rate, for the ClickHouse async insert
+post. */ -}} {{- $rows := slice (dict "rate" 1 "ms" 61) (dict "rate" 5 "ms" 61)
+(dict "rate" 10 "ms" 587) (dict "rate" 50 "ms" 541) -}} {{- $max := 587.0 -}}
+<style>
+  .insert-wait-chart {
+    --bar: #257de0;
+    margin: var(--content-gap) 0;
+  }
+  [data-theme='dark'] .insert-wait-chart {
+    --bar: #338ced;
+  }
+  .insert-wait-chart .title {
+    color: var(--primary);
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+  .insert-wait-chart .row {
+    display: grid;
+    grid-template-columns: 88px 1fr;
+    align-items: center;
+    height: 36px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .insert-wait-chart .rate {
+    color: var(--secondary);
+    padding-inline-end: 12px;
+    text-align: right;
+  }
+  .insert-wait-chart .track {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding-inline-end: 64px;
+    border-inline-start: 1px solid var(--tertiary);
+  }
+  .insert-wait-chart .bar {
+    flex: none;
+    height: 20px;
+    background: var(--bar);
+    border-radius: 0 4px 4px 0;
+  }
+  .insert-wait-chart .value {
+    color: var(--primary);
+    margin-inline-start: 8px;
+    white-space: nowrap;
+  }
+</style>
+<figure class="insert-wait-chart">
+  <div class="title">Median wait by inserts per second</div>
+  {{- range $rows }}
+  <div class="row">
+    <span class="rate">{{ .rate }} per sec</span>
+    <span class="track">
+      <span
+        class="bar"
+        style="width: {{ mul 100 (div .ms $max) | lang.FormatNumber 1 }}%"
+      ></span>
+      <span class="value">{{ .ms }} ms</span>
+    </span>
+  </div>
+  {{- end }}
+</figure>
