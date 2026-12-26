@@ -24,16 +24,16 @@ The catch is that ClickHouse wants big batches, and each browser sends one row. 
 
 p95 latency on the heartbeat endpoint hit 1.1 seconds, and almost all of it was waiting on ClickHouse. No user noticed, because heartbeats run in the background. But every open request ties up one of our web workers, so we were paying for capacity that just sat and waited.
 
-Why so long? ClickHouse adjusts how long it collects rows based on your traffic. You might expect steady traffic to fill batches faster and shorten the wait. In a local test, it did the opposite:
+Why so long? ClickHouse adjusts how long it collects rows based on your traffic. You might expect steady traffic to fill batches faster and shorten the wait. In a local test with ClickHouse Cloud's one-second limit, it did the opposite:
 
 | Inserts per second | Median wait |
 | ------------------ | ----------- |
-| 1                  | 61 ms       |
-| 5                  | 61 ms       |
-| 10                 | 587 ms      |
-| 50                 | 541 ms      |
+| 1                  | 60 ms       |
+| 5                  | 60 ms       |
+| 25                 | 530 ms      |
+| 50                 | 530 ms      |
 
-When inserts keep arriving, ClickHouse holds the batch open longer to collect more of them, up to a second on ClickHouse Cloud. That's great for efficiency, but not for a request that's waiting on the result.
+When inserts keep arriving, ClickHouse holds the batch open longer to collect more of them. That's great for efficiency, but not for a request that's waiting on the result.
 
 ## The Fix: Stop Waiting
 
@@ -55,7 +55,7 @@ ClickHouse still writes the rows in batches, but our API no longer waits for the
 
 ## Fixing the ClickHouse Docs
 
-While debugging this, I noticed the ClickHouse docs had it backwards: they said frequent inserts shorten the wait. So I read the source code, reproduced the behavior, and [opened a pull request](https://github.com/ClickHouse/ClickHouse/pull/129403). A ClickHouse engineer helped sharpen the wording, and [the docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#adaptive-async-inserts) now say:
+While debugging this, I noticed the ClickHouse docs had it backwards: they said frequent inserts shorten the wait. So I read the source code, reproduced the behavior, and [got a fix merged](https://github.com/ClickHouse/ClickHouse/pull/129403). A ClickHouse engineer helped sharpen the wording, and [the docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#adaptive-async-inserts) now say:
 
 > Steady, frequent inserts push [the timeout] toward the maximum, so [...] each insert waits longer
 
