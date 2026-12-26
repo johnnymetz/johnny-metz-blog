@@ -18,13 +18,13 @@ Those inserts use a setting the [ClickHouse docs](https://clickhouse.com/docs/co
 
 We used to send heartbeats to an analytics tool, which got expensive. When we decided to store them ourselves, we chose ClickHouse over Postgres. Heartbeats arrive constantly and are never updated, which is exactly what ClickHouse is built for.
 
-The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: ClickHouse collects small inserts in memory and writes them together. By default, each insert waits until its batch is written, so that's how we launched.
+The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: with `async_insert=1`, ClickHouse collects small inserts in memory and writes them together as one batch. By default, each insert waits until its batch is written, so that's how we launched.
 
 ## The Problem: Every Insert Waited
 
 p95 latency on the heartbeat endpoint hit 1.1 seconds, and almost all of it was waiting on ClickHouse. No user noticed, because heartbeats run in the background. But every open request ties up one of our web workers, so we were paying for capacity that just sat and waited.
 
-Why so long? ClickHouse adjusts how long it collects rows based on your traffic. You might expect steady traffic to fill batches faster and shorten the wait. It does the opposite:
+Why so long? ClickHouse adjusts how long it collects rows based on your traffic. You might expect steady traffic to fill batches faster and shorten the wait. In a local test, it did the opposite:
 
 | Inserts per second | Median wait |
 | ------------------ | ----------- |
@@ -33,13 +33,11 @@ Why so long? ClickHouse adjusts how long it collects rows based on your traffic.
 | 10                 | 587 ms      |
 | 50                 | 541 ms      |
 
-_Local test on ClickHouse 26.12, using ClickHouse Cloud's 1-second maximum._
-
-When inserts keep arriving, ClickHouse holds the batch open longer to collect more of them. That's great for efficiency, but not for a request that's waiting on the result.
+When inserts keep arriving, ClickHouse holds the batch open longer to collect more of them, up to a second on ClickHouse Cloud. That's great for efficiency, but not for a request that's waiting on the result.
 
 ## The Fix: Stop Waiting
 
-One setting tells ClickHouse to reply as soon as the row is in memory:
+The `wait_for_async_insert` setting controls when ClickHouse replies. With `1`, the default, it replies after the batch is written. With `0`, it [replies as soon as the row is in memory](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#choosing-a-return-mode). You can set it per insert, so we changed it only for heartbeats:
 
 ```python
 client.insert(
@@ -50,7 +48,7 @@ client.insert(
 )
 ```
 
-p95 latency dropped from 1.1 seconds to about 150 ms.
+`async_insert=1` stays on, so ClickHouse still groups the rows into batches and writes stay just as efficient. The only difference is that our API no longer waits for them. p95 latency dropped from 1.1 seconds to about 150 ms.
 
 ## Fixing the ClickHouse Docs
 
