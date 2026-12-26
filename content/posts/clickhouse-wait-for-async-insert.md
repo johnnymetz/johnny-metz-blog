@@ -18,7 +18,7 @@ Those inserts use a setting the [ClickHouse docs](https://clickhouse.com/docs/co
 
 We used to send heartbeats to an analytics tool, which got expensive. When we decided to store them ourselves, we chose ClickHouse over Postgres. Heartbeats arrive constantly and are never updated, which is exactly what ClickHouse is built for.
 
-The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: with `async_insert=1`, ClickHouse collects small inserts in memory and writes them together as one batch. By default, each insert waits until its batch is written, so that's how we launched.
+The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: ClickHouse collects small inserts in memory and writes them together as one batch. By default, each insert waits until its batch is written, so that's how we launched.
 
 ## The Problem: Every Insert Waited
 
@@ -39,16 +39,19 @@ When inserts keep arriving, ClickHouse holds the batch open longer to collect mo
 
 The `wait_for_async_insert` setting controls when ClickHouse replies. With `1`, the default, it replies after the batch is written. With `0`, it [replies as soon as the row is in memory](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#choosing-a-return-mode). You can set it per insert, so we changed it only for heartbeats:
 
-```python
-client.insert(
-    "user_heartbeats",
-    [[user_id, now]],
-    column_names=["user_id", "heartbeat_at"],
-    settings={"async_insert": 1, "wait_for_async_insert": 0},
-)
+```diff
+ client.insert(
+     "user_heartbeats",
+     [[user_id, now]],
+     column_names=["user_id", "heartbeat_at"],
+     settings={
+         "async_insert": 1,
++        "wait_for_async_insert": 0,
+     },
+ )
 ```
 
-`async_insert=1` stays on, so ClickHouse still groups the rows into batches and writes stay just as efficient. The only difference is that our API no longer waits for them. p95 latency dropped from 1.1 seconds to about 150 ms.
+ClickHouse still writes the rows in batches, but our API no longer waits for them. p95 latency dropped from 1.1 seconds to about 150 ms.
 
 ## Fixing the ClickHouse Docs
 
