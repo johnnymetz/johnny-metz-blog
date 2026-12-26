@@ -12,13 +12,13 @@ summary: "ClickHouse's docs call wait_for_async_insert=0 very risky. We use it f
 
 Every few minutes, our browser extension tells our API it's still running. We use those heartbeats to understand how people use our product. They add up to about 5 million ClickHouse inserts a day, one row at a time.
 
-Those inserts use a setting the [ClickHouse docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) call "very risky": `wait_for_async_insert=0`. It can lose data, and for this workload it's the right choice. Here's how my team got there, and how to tell if it's right for you.
+Those inserts use a setting the [ClickHouse docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) call "very risky": `wait_for_async_insert=0`. The warning is fair, but for this workload it's the right choice. Here's how my team got there, and how to tell if it's right for you.
 
 ## Why ClickHouse
 
 We used to send heartbeats to an analytics tool, which got expensive. When we decided to store them ourselves, we chose ClickHouse over Postgres. Heartbeats arrive constantly and are never updated, which is exactly what ClickHouse is built for.
 
-The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: ClickHouse collects small inserts in memory and writes them together as one batch. By default, each insert waits until its batch is written, so that's how we launched.
+The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: ClickHouse collects small inserts in memory and writes them together as one batch. By default, each insert waits until its batch is written, so that's what we started with.
 
 ## The Problem: Every Insert Waited
 
@@ -55,7 +55,7 @@ ClickHouse still writes the rows in batches, but our API no longer waits for the
 
 ## Fixing the ClickHouse Docs
 
-While debugging this, I noticed the ClickHouse docs had it backwards: they said frequent inserts shorten the wait. So I read the source code, reproduced the behavior, and [got a fix merged](https://github.com/ClickHouse/ClickHouse/pull/129403). A ClickHouse engineer helped sharpen the wording, and [the docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#adaptive-async-inserts) now say:
+While debugging this, I noticed the ClickHouse docs had it backwards: they said frequent inserts shorten the wait. So I read the source code, reproduced the behavior, and [got a fix merged](https://github.com/ClickHouse/ClickHouse/pull/129403). A ClickHouse engineer helped sharpen the wording, and [the docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#adaptive-async-inserts) now get it right:
 
 > Steady, frequent inserts push [the timeout] toward the maximum, so [...] each insert waits longer
 
