@@ -62,17 +62,17 @@ While debugging this, I noticed the ClickHouse docs had it backwards: they said 
 
 The docs recommend against this setting, and their reasons are good ones. Here's how each applies to us:
 
-- **You can lose data.** If ClickHouse crashes, the rows in its memory are gone. But each browser sends heartbeats all day, so losing one here and there doesn't change the picture.
+- **You can lose data.** If ClickHouse crashes, the rows in its memory are gone. Whether that's OK is really a product question: would a few missing heartbeats change what we learn about how people use our product? They wouldn't, because each browser sends them all day.
 - **Your code won't see errors.** A write can fail after ClickHouse has already said OK. ClickHouse counts these failures as `FailedAsyncInsertQuery` and logs the details in `system.asynchronous_insert_log`, so we alert on them. The docs show [how to find them](https://clickhouse.com/docs/resources/support-center/knowledge-base/troubleshooting/troubleshoot-async-inserts).
 - **You can overload ClickHouse.** A script inserting in a loop speeds up when it stops waiting. Heartbeats don't, because each browser sends them on its own schedule.
 
-Over six weeks of logs, ClickHouse recorded 183 million heartbeat inserts and no failed writes. A crash wouldn't show up there, so I can't promise we've never lost a row. We just know it wouldn't matter.
+Over six weeks of logs, ClickHouse recorded 183 million heartbeat inserts and no failed writes.
 
 ## When to Use It
 
 Use `wait_for_async_insert=0` when all three are true:
 
-1. Losing a few rows doesn't change the answer.
+1. Losing a few rows doesn't change the decisions you make with the data.
 2. Waiting is costing you something.
 3. You alert on failed writes.
 
