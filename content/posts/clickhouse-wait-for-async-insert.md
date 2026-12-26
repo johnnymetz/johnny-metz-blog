@@ -18,7 +18,7 @@ Those inserts use a setting the [ClickHouse docs](https://clickhouse.com/docs/co
 
 We used to send heartbeats to an analytics tool, which got expensive. When we decided to store them ourselves, we chose ClickHouse over Postgres. Heartbeats arrive constantly and are never updated, which is exactly what ClickHouse is built for.
 
-The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: ClickHouse collects small inserts in memory and writes them together as one batch. By default, each insert waits until its batch is written, so that's what we started with.
+The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: ClickHouse collects small inserts in an in-memory buffer, then writes them to storage as one batch. By default, each insert waits until its batch is written, so that's what we started with.
 
 ## The Problem: Every Insert Waited
 
@@ -37,7 +37,7 @@ When inserts keep arriving, ClickHouse holds the batch open longer to collect mo
 
 ## The Fix: Stop Waiting
 
-The `wait_for_async_insert` setting controls when ClickHouse replies. With `1`, the default, it replies after the batch is written. With `0`, it [replies as soon as the row is in memory](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#choosing-a-return-mode). You can set it per insert, so we changed it only for heartbeats:
+The `wait_for_async_insert` setting controls the [return mode](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#choosing-a-return-mode), which is when ClickHouse replies to an insert. With `1`, the default, it replies after the batch is written to storage. With `0`, it replies as soon as the row is in the buffer. You can set it per insert, so we changed it only for heartbeats:
 
 ```diff
  client.insert(
@@ -63,7 +63,7 @@ While debugging this, I noticed the ClickHouse docs had it backwards: they said 
 
 The docs recommend against this setting, and their reasons are good ones. Here's how each applies to us:
 
-- **You can lose data.** If ClickHouse crashes, the rows in its memory are gone. Whether that's OK is really a product question: would a few missing heartbeats change what we learn about how people use our product? They wouldn't, because each browser sends them all day.
+- **You can lose data.** If ClickHouse crashes, the rows still in the buffer are gone. Whether that's OK is really a product question: would a few missing heartbeats change what we learn about how people use our product? They wouldn't, because each browser sends them all day.
 - **Your code won't see errors.** A write can fail after ClickHouse has already said OK. ClickHouse counts these failures as `FailedAsyncInsertQuery` and logs the details in `system.asynchronous_insert_log`, so we alert on them. The docs show [how to find them](https://clickhouse.com/docs/resources/support-center/knowledge-base/troubleshooting/troubleshoot-async-inserts).
 - **You can overload ClickHouse.** A script inserting in a loop speeds up when it stops waiting. Heartbeats don't, because each browser sends them on its own schedule.
 
