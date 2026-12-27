@@ -11,7 +11,7 @@ pre-commit run --all-files
 make updatesubmodules    # bump PaperMod theme
 ```
 
-Demo app: `cd demo`, `docker compose up` (Postgres on 5433), `pytest`. Ruff/mypy config is in `pyproject.toml`.
+Demo app: `cd demo`, `docker compose up` (Postgres on 5433), `pytest`. Ruff config is in `pyproject.toml`.
 
 ## Branches and deploys
 
