@@ -27,7 +27,7 @@ Demo app: `cd demo`, `docker compose up` (Postgres on 5433), `pytest`. Ruff conf
 
 Once a post is live on prod, it gets promoted two ways:
 
-- **Email**: the existing "Johnny Metz Blog" Mailchimp campaign emails the audience of the same name (signup form: `layouts/partials/subscription-form.html`), with the subject `This Week on the Blog — MM/DD/YYYY`. It sends automatically from the RSS feed (`/index.xml`) on the first Thursday after a new post, and skips weeks without one. Don't create a new campaign for a post, and never send, schedule or edit one without explicit approval. The Intuit Mailchimp MCP is useful for checking sends, opens and clicks.
+- **Email**: the existing "Johnny Metz Blog" Mailchimp campaign emails the audience of the same name (signup form: `layouts/partials/subscription-form.html`), with the subject `This Week on the Blog — MM/DD/YYYY`. It sends automatically from the RSS feed (`/index.xml`) on Thursdays around 7 AM PT when there's a new post, and skips weeks without one. Don't create a new campaign for a post, and never send, schedule or edit one without explicit approval. The Intuit Mailchimp MCP is useful for checking sends, opens and clicks.
 - **Reddit**: a post in the most relevant subreddit (e.g. r/django). Once the thread has any feedback (comments or upvotes), link it at the bottom of the post: `Discuss: [Reddit](<thread URL>)`.
 
 ## Conventions
