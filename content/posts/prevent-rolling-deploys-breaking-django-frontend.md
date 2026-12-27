@@ -1,6 +1,6 @@
 ---
 title: 'Prevent Rolling Deploys From Breaking Your Django Frontend'
-date: 2026-12-01T12:00:00-08:00
+date: 2027-01-05T09:00:00-08:00
 tags:
   - Django
   - DevOps
@@ -11,7 +11,6 @@ ShowToc: true
 summary: "During a rolling deploy, new HTML can ask an old server for files it doesn't have. Fix it in Django with shared storage and a CDN for zero-downtime deploys."
 cover:
   image: 'covers/django-rolling-deploys.png'
-draft: true
 ---
 
 My team's Django app renders the HTML for a React SPA, and [WhiteNoise](https://whitenoise.readthedocs.io/en/stable/django.html) used to serve its JavaScript and CSS from the same app servers. When we moved from blue-green to rolling deploys, some users got a blank page during every deploy. The problem is called [version skew](https://www.industrialempathy.com/posts/version-skew/): the code in the browser and the code on the server come from different releases. The fix is to decouple static files from the app servers: upload every build's files to shared storage and serve them from a CDN.
