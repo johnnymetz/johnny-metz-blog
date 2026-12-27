@@ -145,3 +145,4 @@ cython_debug/
 node_modules
 dist
 tmp
+.claude/worktrees/
