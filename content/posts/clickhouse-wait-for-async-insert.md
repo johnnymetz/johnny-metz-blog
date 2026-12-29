@@ -20,7 +20,7 @@ Those inserts use a setting the [ClickHouse docs](https://clickhouse.com/docs/co
 
 We used to send heartbeats to an analytics tool, which got expensive. When we decided to store them ourselves, we chose ClickHouse over Postgres. Heartbeats arrive constantly and are never updated, which is exactly what ClickHouse is built for.
 
-The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: ClickHouse collects small inserts in an in-memory buffer, then writes them to storage as one batch. By default, each insert waits until its batch is written, so that's what we started with.
+The catch is that ClickHouse wants big batches, and each browser sends one row. [Async inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) bridge the gap: ClickHouse collects small inserts in an in-memory buffer, then writes them to storage as one batch. They've been [on by default](https://clickhouse.com/blog/clickhouse-release-26-03#async-insert-by-default) since ClickHouse 26.3, and each insert waits until its batch is written, so that's what we started with.
 
 ## The Problem: Every Insert Waited
 
@@ -46,12 +46,11 @@ The `wait_for_async_insert` setting controls the [return mode](https://clickhous
      "user_heartbeats",
      [[user_id, now]],
      column_names=["user_id", "heartbeat_at"],
-     settings={
-         "async_insert": 1,
-+        "wait_for_async_insert": 0,
-     },
++    settings={"wait_for_async_insert": 0},
  )
 ```
+
+Before 26.3, you also need to set `async_insert` to `1`. Otherwise, `wait_for_async_insert` does nothing.
 
 ClickHouse still writes the rows in batches, but our API no longer waits for them. p95 latency dropped from 1.1 seconds to about 150 ms.
 
