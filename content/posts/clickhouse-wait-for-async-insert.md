@@ -1,5 +1,5 @@
 ---
-title: 'When to Use ClickHouse''s "Very Risky" Insert Setting'
+title: 'When to Use ClickHouse''s "Very Risky" Fire-and-Forget Inserts'
 date: 2027-02-01T12:00:00-08:00
 draft: true
 ShowToc: true
@@ -7,14 +7,14 @@ tags:
   - ClickHouse
   - Python
   - Performance
-summary: "ClickHouse's docs call wait_for_async_insert=0 very risky. We use it for 5 million inserts a day. Here's why, and how to tell if it's right for you."
+summary: "ClickHouse's docs call fire-and-forget inserts very risky. We send 5 million a day. Here's why, and how to tell if they're right for you."
 cover:
   image: 'covers/clickhouse-fully-async.png'
 ---
 
 Every few minutes, our browser extension tells our API it's still running. We use those heartbeats to understand how people use our product. They add up to about 5 million ClickHouse inserts a day, one row at a time.
 
-Those inserts use a setting the [ClickHouse docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) call "very risky": `wait_for_async_insert=0`. The warning is fair, but for this workload it's the right choice. Here's how my team got there, and how to tell if it's right for you.
+Those inserts use ClickHouse's "fire-and-forget" mode, which the [docs](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) call "very risky". The warning is fair, but for this workload it's the right choice. Here's how my team got there, and how to tell if it's right for you.
 
 ## Why ClickHouse
 
@@ -37,9 +37,9 @@ Why so long? ClickHouse adjusts how long it collects rows based on your traffic.
 
 When inserts keep arriving, ClickHouse holds the batch open longer to collect more of them. That's great for efficiency, but not for a request that's waiting on the result.
 
-## The Fix: Stop Waiting
+## The Fix: Fire and Forget
 
-The `wait_for_async_insert` setting controls the [return mode](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#choosing-a-return-mode), which is when ClickHouse replies to an insert. With `1`, the default, it replies after the batch is written to storage. With `0`, it replies as soon as the row is in the buffer. You can set it per insert, so we changed it only for heartbeats:
+The `wait_for_async_insert` setting controls the [return mode](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts#choosing-a-return-mode), which is when ClickHouse replies to an insert. With `1`, the default, it replies after the batch is written to storage. With `0`, or fire-and-forget, it replies as soon as the row is in the buffer. You can set it per insert, so we changed it only for heartbeats:
 
 ```diff
  client.insert(
@@ -72,7 +72,7 @@ Over six weeks of logs, ClickHouse recorded 183 million heartbeat inserts and no
 
 ## When to Use It
 
-Use `wait_for_async_insert=0` when all three are true:
+Use fire-and-forget inserts when all three are true:
 
 1. Losing a few rows doesn't change the decisions you make with the data.
 2. Waiting is costing you something.
